@@ -39,7 +39,7 @@ license: "MIT"
    - 若对某个复杂汉字的精确笔画边界没有把握，可先用同一固定命令传 `"stage": "glyphs"`（仅耗时 <0.5s）获取 `glyphs.png` 与精准笔画坐标 JSON（`bbox` / `split_y` / `cavity` / `inner_rect`）；常规任务也可直接传入 `"rect": "auto"` / `"split_y": "auto"` 或参考常见字形坐标一步出片。
 
 4. **视觉与声音默认值**：
-   - 沿用原作米白纸面（`#fff3e1`）、11 色经典调色板（`blue`、`brick`、`violet`、`teal`、`amber`、`berry`、`pink`、`green`、`purple`、`brown`、`snow`）、左上年份（默认当前年份或用户指定年份，结尾段可选 `nextYear: true` 翻年）、月份印章（自动读 EXIF 拍摄月份，不明则留白，不乱编日期）。
+   - 沿用原作米白纸面（`#fff3e1`）、11 色经典调色板（`blue`、`brick`、`violet`、`teal`、`amber`、`berry`、`pink`、`green`、`purple`、`brown`、`snow`）、左上年份（**默认严格使用 `2026`**：用户未明确指定年份时请直接省略 `year` 字段由脚本自动填 `2026`，或显式填 `2026`，**严禁自行脑补写成 `2025` 或为了翻年倒推前一年**；仅当用户明确要求跨年时才在末段设 `nextYear: true`）、月份印章（自动读 EXIF 拍摄月份，不明则留白，不乱编日期）。
    - **默认使用随包原版配乐**（省略 `music` 与 `gain` 即可自动混入 78s 原配乐与全部拟物交互音，超长片自动节拍对齐循环，结尾平滑淡出）。仅在用户明确要求纯音效时填 `"music": false`，静音填 `"music": "mute"`，自带已授权音乐时填相对路径。
 
 ---
@@ -92,7 +92,6 @@ python3 '<包路径>/scripts/render.py' --out '<工作区内本次输出目录>'
       "mode": "ink",
       "word": "年",
       "secondColor": "berry",
-      "nextYear": true,
       "shots": [{"id": 4, "sec": 1.8, "focus": [0.5, 0.42]}]
     }
   ]

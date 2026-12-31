@@ -17,7 +17,7 @@
 | `hold` | `bool` | `false` | 设为 `true` 时保持展开状态直到切场 |
 | `word` | `string` | — | 收尾追加第二个字自然成词（如「暖」→「年」） |
 | `secondColor` | `string` | `"berry"` | 第二个字的颜色 |
-| `nextYear` | `bool` | `false` | 设为 `true` 时在末段收尾翻年（如 `2026 → 2027`） |
+| `nextYear` | `bool` | `false` | 仅当用户明确要求跨年时设为 `true`，在末段收尾翻年（如 `2026 → 2027`）；**切勿为了开启此项而把 `year` 倒推成 `2025`** |
 | `note` | `string` | — | 可选底部打字机短注释（仅用于用户明确保留的短梗） |
 | `shutter` | `bool` | `false` | 设为 `true` 时每次切图配真实单反双快门声 |
 | `cues` | `[sec, type][]` | 自动 | 自定义交互音时刻表，如 `[[0.54, "swish"], [1.88, "tap"]]`（取代自动音效） |
