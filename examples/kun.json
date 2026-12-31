@@ -1,0 +1,32 @@
+{
+  "year": 2026,
+  "photos": ["blanket.jpg", "cat_looking_up.jpg"],
+  "scenes": [
+    {
+      "char": "困",
+      "color": "brown",
+      "mode": "compress_reveal",
+      "inner_rect": [189, 208, 641, 598],
+      "compress_h": 350,
+      "direction": "up",
+      "reel_rect": [207, 470, 606, 344],
+      "pointer_pos": [428, 621],
+      "shots": [{"id": 1, "sec": 2.2, "focus": [0.5, 0.48]}],
+      "runner": {"id": 2, "cut": true},
+      "runner_start": 2.61,
+      "runner_dur": 0.62,
+      "runner_place": [731, 160, 280, -0.06],
+      "tail": 2.36,
+      "cues": [[0.54, "tap"], [2.43, "swish"], [3.17, "tap"], [4.59, "tap"]],
+      "dot_path": {
+        "target": "arc_up",
+        "up": [2.32, 3.16],
+        "down": [3.92, 4.63],
+        "dx": -614,
+        "dy": -1018,
+        "arc_up": 252,
+        "arc_down": 143
+      }
+    }
+  ]
+}

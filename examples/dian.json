@@ -1,0 +1,25 @@
+{
+  "year": 2026,
+  "photos": ["building_dark.jpg", "building_lit.jpg"],
+  "scenes": [
+    {
+      "char": "点",
+      "color": "violet",
+      "mode": "split_lift",
+      "lead": 0.5,
+      "split_y": 692,
+      "lift_top": 240,
+      "rect": [105, 230, 810, 420],
+      "border": 23,
+      "bulb": [0.71, 0.43],
+      "contact": 1.88,
+      "ripple_color": "#ffb751",
+      "shots": [
+        {"id": 1, "sec": 1.38},
+        {"id": 2, "sec": 1.55}
+      ],
+      "inspect": [1.2, 1.88, 2.14],
+      "cues": [[0.5, "swish"], [1.88, "tap"]]
+    }
+  ]
+}

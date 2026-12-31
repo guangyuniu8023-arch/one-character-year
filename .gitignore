@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+*.pyo
+.DS_Store
+Thumbs.db
+
+out/
+output/
+work/
+outputs/
+*.mp4
+*.jpg
+*.png
+!examples/*.jpg

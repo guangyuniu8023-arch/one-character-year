@@ -1,0 +1,4 @@
+interface:
+  display_name: "单字。年度。"
+  short_description: "纯本地离线单命令：从个人照片选字编排，让汉字笔画与照片互动，直出 1080×1920 30fps 年度回顾短片"
+  default_prompt: "用 one-character-year 把我上传的照片剪成一支单字句号年度回顾，结合照片选字和设计互动，保留原版配乐并直接给我成片。"
