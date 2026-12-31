@@ -326,25 +326,41 @@ def mode_open(v: dict) -> None:
     hit = v["hit"]
     scene = v["scene"]
     base_gap = float(scene.get("gap") or 400.0)
-    gap = base_gap * g
-    if gap > 1.0:
+    raw_sx = scene.get("split_x")
+    if raw_sx == "auto":
+        sx = float(st.analyze_glyph(scene["char"])["split_x"])
+    elif raw_sx is not None:
+        sx = float(raw_sx)
+    else:
+        sx = 510.0
+    left_edge = mix(sx, 510.0 - base_gap, g)
+    right_edge = mix(sx, 510.0 + base_gap, g)
+    open_w = right_edge - left_edge
+    if open_w > 2.0:
         st.clip(
-            510.0 - gap,
+            left_edge,
             65.0,
-            gap * 2.0,
+            open_w,
             900.0,
             lambda: reel(v, 510.0 - base_gap, 65.0, base_gap * 2.0, 900.0),
         )
     a_pinch = ease(hit, -0.3, 0.0) * (1.0 - ease(hit, 0.32, 0.62))
-    for sign in (-1.0, 1.0):
+    for sign, edge in ((-1.0, left_edge), (1.0, right_edge)):
+        shift = edge - sx
         st.at(
-            sign * gap,
+            shift,
             0.0,
             1.0,
             0.0,
-            lambda s=sign: st.clip(-100.0 if s < 0 else 510.0, 0.0, 610.0, 1080.0, lambda: st.draw_image(letter, 0.0, 0.0)),
+            lambda s=sign: st.clip(
+                -100.0 if s < 0 else sx,
+                0.0,
+                (sx + 100.0) if s < 0 else (1180.0 - sx),
+                1080.0,
+                lambda: st.draw_image(letter, 0.0, 0.0),
+            ),
         )
-        px = 510.0 + sign * (60.0 + gap)
+        px = edge + sign * 60.0
         if a_pinch > 0.002 and not scene.get("structureOnly"):
             st.alpha(a_pinch, lambda xx=px: (st.ring(xx, 530.0, 32.0, WHITE), st.ring(xx, 530.0, 32.0, INK, 6.0)))
 
@@ -453,15 +469,16 @@ def mode_ink(v: dict) -> None:
 # ---------------------------------------------------------------------------
 
 def mode_split_lift(v: dict) -> None:
-    """Horizontal glyph split (generalizes examples/dian.cjs & preview '攀').
+    """Horizontal glyph split opening a photo right in the middle of the character.
 
-    Splits the glyph at `split_y` (`"auto"` or pixel 0..1080):
-    - Top half lifts upward by `lift_top * g` (default 240)
-    - Bottom half optionally drops downward by `lift_bottom * g` (default 0)
-    - Framed photo window opens at `rect` (`[x,y,w,h]` or `"auto"` centered in the gap)
-    - Optional radial landmark reveal (`bulb: [u,v]`, `contact: sec`, `ripple_color: "#ffb751"`)
-      exactly matching `examples/dian.cjs`!
-    - Optional `runner` cutout popping/stepping onto the split stroke at the finale (like `攀`).
+    Supports two clean styles:
+    - Default symmetric split (like '攀'): splits at `split_y` (`"auto"` or pixel 0..1080),
+      lifts top half by `-lift_top * g` (default 210) AND lowers bottom half by `+lift_bottom * g`
+      (default 210), unfolding the framed photo seamlessly inside the parted gap right in the
+      middle of the character with zero overlap over the strokes!
+    - Custom explicit rect / radial bulb mode (exact parity with `examples/dian.json`):
+      when explicit `rect` or `bulb` is provided, keeps `lift_top` (default 240), `lift_bottom`
+      (default 0), framed pop-out window, and radial light-up reveal + golden ripple.
     """
     st: Stage = v["stage"]
     scene = v["scene"]
@@ -471,8 +488,16 @@ def mode_split_lift(v: dict) -> None:
     color = v["color"]
     metrics = st.analyze_glyph(scene["char"])
     split_y = float(metrics["split_y"] if scene.get("split_y") in (None, "auto") else scene["split_y"])
-    lift_top = float(scene.get("lift_top", 240.0))
-    lift_bottom = float(scene.get("lift_bottom", 0.0))
+    has_explicit_rect = scene.get("rect") not in (None, "auto")
+    has_bulb = scene.get("bulb") is not None
+
+    if has_explicit_rect or has_bulb:
+        lift_top = float(scene.get("lift_top", 240.0))
+        lift_bottom = float(scene.get("lift_bottom", 0.0))
+    else:
+        # Default symmetric parting so the photo expands cleanly right in the middle of the character
+        lift_top = float(scene.get("lift_top", 215.0))
+        lift_bottom = float(scene.get("lift_bottom", 215.0))
 
     # Draw parted glyph halves
     if split_y > 0:
@@ -480,45 +505,60 @@ def mode_split_lift(v: dict) -> None:
     if split_y < 1080.0:
         st.draw_image(letter, 0.0, split_y + g * lift_bottom, 1080.0, 1080.0 - split_y, src_rect=(0.0, split_y, 1080.0, 1080.0 - split_y))
 
-    # Window rect
-    raw_rect = scene.get("rect")
-    if raw_rect is None or raw_rect == "auto":
-        win_h = max(260.0, min(480.0, lift_top + lift_bottom + 180.0))
-        win_y = split_y - win_h * 0.5 - lift_top * 0.4 + lift_bottom * 0.4
-        rect = [105.0, win_y, 810.0, win_h]
+    border = float(scene.get("border", 18.0 if not (has_explicit_rect or has_bulb) else 23.0))
+
+    if not has_explicit_rect and not has_bulb:
+        # Unfold photo seamlessly inside the parted gap between top and bottom halves
+        full_top = split_y - lift_top
+        full_h = max(120.0, lift_top + lift_bottom)
+        cur_top = split_y - lift_top * g
+        cur_h = (lift_top + lift_bottom) * g
+        rx, rw = 90.0, 840.0
+        if cur_h > 2.0:
+            def _gap_reveal() -> None:
+                st.box(rx - border, full_top, rw + 2.0 * border, full_h, color)
+                reel(v, rx, full_top + border, rw, max(60.0, full_h - 2.0 * border))
+            st.clip(rx - border, cur_top, rw + 2.0 * border, cur_h, _gap_reveal)
+        if not scene.get("hide_pointer"):
+            v["pointer"](510.0, split_y, v["hit"], color)
     else:
-        rect = [float(x) for x in raw_rect]
-    rx, ry, rw, rh = rect
-    border = float(scene.get("border", 23.0))
-    cx = rx + rw * 0.5
-    cy = ry + rh * 0.5
-
-    bulb = scene.get("bulb")
-    contact = float(scene.get("contact", scene["shots"][1]["start"] if len(scene["shots"]) > 1 else scene["lead"] + 1.2))
-    ripple_color = scene.get("ripple_color", "#ffb751")
-
-    def _window() -> None:
-        st.translate(-cx, -cy)
-        st.box(rx - border, ry - border, rw + 2.0 * border, rh + 2.0 * border, color)
-        if bulb is not None and len(scene["shots"]) >= 2:
-            # Exact examples/dian.cjs radial light-up reveal
-            s0 = scene["shots"][0]
-            st.photo(s0, rx, ry, rw, rh)
-            bx, by = st.point(s0, bulb, rx, ry, rw, rh)
-            if v["i"] >= 1:
-                rad = 900.0 * ease(t, contact, contact + 0.55)
-                if rad > 0.5:
-                    st.clip_circle(bx, by, rad, lambda: st.photo(v["p"], rx, ry, rw, rh))
-                rip_a = 1.0 - ease(t, contact, contact + 0.45)
-                if rip_a > 0.002:
-                    st.alpha(rip_a, lambda: st.ring(bx, by, 36.0 + 220.0 * (t - contact), ripple_color, 8.0))
-            if not scene.get("hide_stamp"):
-                st.stamp(v["p"], rx + 15.0, ry + 18.0, color)
+        raw_rect = scene.get("rect")
+        if raw_rect is None or raw_rect == "auto":
+            win_h = max(260.0, min(480.0, lift_top + lift_bottom + 180.0))
+            win_y = split_y - win_h * 0.5 - lift_top * 0.4 + lift_bottom * 0.4
+            rect = [105.0, win_y, 810.0, win_h]
         else:
-            reel(v, rx, ry, rw, rh)
+            rect = [float(x) for x in raw_rect]
+        rx, ry, rw, rh = rect
+        cx = rx + rw * 0.5
+        cy = ry + rh * 0.5
 
-    if g > 0.001:
-        st.at(cx, cy, g, 0.0, _window)
+        bulb = scene.get("bulb")
+        contact = float(scene.get("contact", scene["shots"][1]["start"] if len(scene["shots"]) > 1 else scene["lead"] + 1.2))
+        ripple_color = scene.get("ripple_color", "#ffb751")
+
+        def _window() -> None:
+            st.translate(-cx, -cy)
+            st.box(rx - border, ry - border, rw + 2.0 * border, rh + 2.0 * border, color)
+            if bulb is not None and len(scene["shots"]) >= 2:
+                # Exact examples/dian.cjs radial light-up reveal
+                s0 = scene["shots"][0]
+                st.photo(s0, rx, ry, rw, rh)
+                bx, by = st.point(s0, bulb, rx, ry, rw, rh)
+                if v["i"] >= 1:
+                    rad = 900.0 * ease(t, contact, contact + 0.55)
+                    if rad > 0.5:
+                        st.clip_circle(bx, by, rad, lambda: st.photo(v["p"], rx, ry, rw, rh))
+                    rip_a = 1.0 - ease(t, contact, contact + 0.45)
+                    if rip_a > 0.002:
+                        st.alpha(rip_a, lambda: st.ring(bx, by, 36.0 + 220.0 * (t - contact), ripple_color, 8.0))
+                if not scene.get("hide_stamp"):
+                    st.stamp(v["p"], rx + 15.0, ry + 18.0, color)
+            else:
+                reel(v, rx, ry, rw, rh)
+
+        if g > 0.001:
+            st.at(cx, cy, g, 0.0, _window)
 
     # Optional cutout actor stepping onto the stroke when gap closes (like '攀')
     runner = scene.get("runner")
@@ -718,6 +758,7 @@ def mode_stroke_pin(v: dict) -> None:
                     lambda: (st.box(rx - 14.0, ry - 14.0, rw + 28.0, rh + 28.0, color), reel(v, rx, ry, rw, rh)))
 
         runner = scene.get("runner") or (v["p"] if v["p"].get("mask") is not None else None)
+        drew_media = bool((scene.get("pin_src") and scene.get("pin_dst")) or scene.get("rect"))
         if runner is not None and runner.get("mask") is not None and scene.get("route"):
             pts = _resolve_route(st, scene)
             n = u * (len(pts) - 1)
@@ -730,6 +771,12 @@ def mode_stroke_pin(v: dict) -> None:
             rw = float(scene.get("width", 220.0))
             rot_r = float(scene.get("runner_rotate", 0.0)) * u
             st.at(xx, yy, g, rot_r, lambda: st.cut(runner, 0.0, 0.0, rw))
+            drew_media = True
+        if not drew_media and g > 0.002:
+            # Safety fallback: if stroke_pin had neither pin/rect nor cutout runner, expand photo in glyph center
+            rx, ry, rw, rh = _resolve_rect(st, scene, "rect")
+            st.clip(rx - 14.0, ry - 14.0, (rw + 28.0) * g, rh + 28.0,
+                    lambda: (st.box(rx - 14.0, ry - 14.0, rw + 28.0, rh + 28.0, color), reel(v, rx, ry, rw, rh)))
 
     st.at(pivot[0], pivot[1], 1.0, tilt_ang, _draw_all)
     if not scene.get("hide_pointer"):

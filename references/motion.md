@@ -35,7 +35,7 @@
 | :--- | :--- | :--- |
 | `window` | `rect: [x,y,w,h] \| "auto"`、`axis: "x" \| "y" \| "cut"` | 字内有明显留白/字腔可撑开画框 |
 | `iris` | `rect: [x,y,w,h] \| "auto"`（正方形） | 圆形物体、瞳孔、路灯、太阳、特写焦点 |
-| `open` | `gap: 400`、`axis` | 左右结构汉字（如「门」「明」「林」「海」）向两侧推开 |
+| `open` | `gap: 400`、`split_x: 510 \| "auto"`、`axis` | **主力字中展开**：左右结构或均衡汉字向两侧推开，大片照片在字正中间展开 |
 | `turn` | `direction: 1 \| -1`、`axis` | 字旋转 90° 上移，下方展开宽幅横图风景/合影 |
 | `actor` | `place: [x, bottom_y, w, rad] \| "auto"`、`from: [x,y]`、`arc: 180`（需 `shot.cut: true`） | 人物/宠物/物体带弧线跃入并稳稳落在笔画上 |
 | `path` | `route: [[x,y], ...] \| "auto"`、`width: 180`、`runner: {id, cut:true}`、可选 `rect` 背景窗、`hop: 12` | 主体沿横画/曲线行走、奔跑、攀爬、滑行 |
@@ -45,13 +45,11 @@
 
 ## 三、4 种高阶笔画互动模式（零代码复刻原作精品案例）
 
-### 1. `split_lift`（如 [examples/dian.json](../examples/dian.json)「点」/ 样片「攀」）
-将汉字沿 `split_y` 水平劈开，上半部抬起、下半部固定或下沉，在缝隙中展开相框；支持句号飞到照片某一点触发径向点亮！
-- `split_y`: 水平切分纵坐标（`0..1080` 或 `"auto"`）
-- `lift_top`: 上半部抬起像素（默认 `240`）；`lift_bottom`: 下半部下沉像素（默认 `0`）
-- `rect`: 相框 `[x, y, w, h]` 或 `"auto"`；`border`: 边框厚度（默认 `23`）
-- `bulb`: 可选 `[u, v]` 归一化亮点坐标（如 `[0.71, 0.43]`），开启后自动控制句号飞向该点并在 `contact` 秒触发径向切图与金色波纹（`ripple_color` 默认 `"#ffb751"`）
-- `runner` + `runner_start` + `runner_place: [x, y, w, rad]`: 可选在缝隙合拢时弹出抠图主体踩上笔画（如「攀」）
+### 1. `split_lift`（**主力字中上下展开**：如样片「攀」 / [examples/dian.json](../examples/dian.json)「点」）
+将汉字沿 `split_y`（`0..1080` 或 `"auto"`）水平劈开，照片在汉字正中间展开：
+- **默认对称上下展开（省略 `rect` 与 `bulb`）**：上半字上移 `lift_top`（默认 `215`），下半字下沉 `lift_bottom`（默认 `215`），照片从劈开的中缝上下无缝拉开（不遮挡上下笔画，正中舒展展示）；
+- **固定底托 + 句号点亮模式（传入 `rect` 或 `bulb`）**：如「点」，`lift_top`（默认 `240`）、`lift_bottom`（默认 `0`）、`rect` 相框、`border`（默认 `23`）、`bulb: [u, v]` + `contact` 让句号飞向亮点并触发径向切图与金色波纹（`ripple_color` 默认 `"#ffb751"`）；
+- `runner` + `runner_start` + `runner_place: [x, y, w, rad]`：可选在缝隙合拢时弹出抠图主体踩上笔画（如「攀」）。
 
 ### 2. `tilt_level`（如 [examples/ping.json](../examples/ping.json)「平」）
 测出倾斜照片里同一条屋檐/地平线的两点 `line`，让汉字顶部横画先随照片一起歪斜，再带着照片一起转正，底下笔画作为水平参照！

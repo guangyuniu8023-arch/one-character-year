@@ -885,45 +885,52 @@ class Stage:
         bs_lo = int(y0 + gh * 0.64)
         bottom_stroke_y = int(bs_lo + np.argmax(row_ink[bs_lo:y1])) if y1 > bs_lo else y1 - 80
 
-        # Cavity search: find the best readable interior rectangle (>= 260x220px) inside glyph bbox
-        best_cav = [
-            int(x0 + gw * 0.22),
-            int(y0 + gh * 0.26),
-            int(gw * 0.56),
-            int(gh * 0.46),
-        ]
-        # Downsample alpha to 54x54 grid (20px cells) for fast exact maximal empty-ish rect
+        # Cavity search: only accept a TRUE enclosed interior cavity surrounded by glyph ink
+        # (never exterior corner whitespace!). If none exists, default cleanly to glyph center.
+        best_cav = [210, 290, 600, 440]
         cell = 20
         grid_h, grid_w = 1080 // cell, 1080 // cell
         ink_grid = alpha.reshape(grid_h, cell, grid_w, cell).mean(axis=(1, 3))
         gx0, gy0 = max(1, x0 // cell + 2), max(1, y0 // cell + 2)
-        gx1, gy1 = max(gx0 + 14, x1 // cell - 1), max(gy0 + 12, y1 // cell - 1)
-        gx1, gy1 = min(grid_w, gx1), min(grid_h, gy1)
+        gx1, gy1 = min(grid_w - 1, max(gx0 + 14, x1 // cell - 1)), min(grid_h - 1, max(gy0 + 12, y1 // cell - 1))
         sat = np.zeros((grid_h + 1, grid_w + 1), dtype=np.float32)
         sat[1:, 1:] = np.cumsum(np.cumsum(ink_grid, axis=0), axis=1)
+
+        def _band_ink(ra: int, rb: int, ca: int, cb: int) -> float:
+            ra, rb = max(0, ra), min(grid_h, rb)
+            ca, cb = max(0, ca), min(grid_w, cb)
+            if rb <= ra or cb <= ca:
+                return 0.0
+            return float(sat[rb, cb] - sat[ra, cb] - sat[rb, ca] + sat[ra, ca]) / float((rb - ra) * (cb - ca))
+
         best_score = -1.0
-        min_cw, min_ch = 13, 11  # >= 260x220px so photos & stamps stay crisp and readable
-        for max_dens in (0.18, 0.34):
-            for r1 in range(gy0, max(gy0, gy1 - min_ch + 1)):
-                for r2 in range(r1 + min_ch, gy1 + 1):
-                    for c1 in range(gx0, max(gx0, gx1 - min_cw + 1)):
-                        for c2 in range(c1 + min_cw, gx1 + 1):
-                            area = (r2 - r1) * (c2 - c1)
-                            ink_sum = sat[r2, c2] - sat[r1, c2] - sat[r2, c1] + sat[r1, c1]
-                            dens = ink_sum / float(area)
-                            if dens > max_dens:
-                                continue
-                            aspect = min((c2 - c1) / (r2 - r1), (r2 - r1) / (c2 - c1))
-                            # Mild centrality preference keeps window anchored in the glyph heart
-                            rcx = 0.5 * (c1 + c2) * cell
-                            rcy = 0.5 * (r1 + r2) * cell
-                            cdist = math.hypot((rcx - 510.0) / 510.0, (rcy - 510.0) / 510.0)
-                            score = area * (1.0 - dens * 1.8) * (0.65 + 0.35 * aspect) * max(0.45, 1.0 - 0.35 * cdist)
-                            if score > best_score:
-                                best_score = score
-                                best_cav = [c1 * cell, r1 * cell, (c2 - c1) * cell, (r2 - r1) * cell]
-            if best_score > 0:
-                break
+        min_cw, min_ch = 14, 12  # >= 280x240px readable centered cavity
+        for r1 in range(gy0, max(gy0, gy1 - min_ch + 1)):
+            for r2 in range(r1 + min_ch, gy1 + 1):
+                for c1 in range(gx0, max(gx0, gx1 - min_cw + 1)):
+                    for c2 in range(c1 + min_cw, gx1 + 1):
+                        area = (r2 - r1) * (c2 - c1)
+                        dens = _band_ink(r1, r2, c1, c2)
+                        if dens > 0.16:
+                            continue
+                        # Must be centered inside the character core, never an edge/corner cutout
+                        rcx = 0.5 * (c1 + c2) * cell
+                        rcy = 0.5 * (r1 + r2) * cell
+                        if not (340.0 <= rcx <= 680.0 and 300.0 <= rcy <= 720.0):
+                            continue
+                        # Must be bracketed by real glyph strokes on left, right, AND top or bottom
+                        left_ink = _band_ink(r1, r2, max(0, c1 - 8), c1)
+                        right_ink = _band_ink(r1, r2, c2, min(grid_w, c2 + 8))
+                        top_ink = _band_ink(max(0, r1 - 8), r1, c1, c2)
+                        bot_ink = _band_ink(r2, min(grid_h, r2 + 8), c1, c2)
+                        if left_ink < 0.15 or right_ink < 0.15 or max(top_ink, bot_ink) < 0.15:
+                            continue
+                        aspect = min((c2 - c1) / (r2 - r1), (r2 - r1) / (c2 - c1))
+                        cdist = math.hypot((rcx - 510.0) / 510.0, (rcy - 510.0) / 510.0)
+                        score = area * (1.0 - dens * 2.0) * (0.6 + 0.4 * aspect) * max(0.3, 1.0 - 0.8 * cdist)
+                        if score > best_score:
+                            best_score = score
+                            best_cav = [c1 * cell, r1 * cell, (c2 - c1) * cell, (r2 - r1) * cell]
 
         # Inner box (for enclosures like 困 / 回 / 国)
         margin_x = max(85, int(gw * 0.14))
