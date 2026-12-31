@@ -230,14 +230,18 @@ def _resolve_rect(stage: Stage, scene: dict, key: str = "rect", square: bool = F
     val = scene.get(key)
     if val is None or val == "auto":
         metrics = stage.analyze_glyph(scene["char"])
-        cav = list(metrics["cavity"])
-        if square:
-            side = min(cav[2], cav[3])
-            cx = cav[0] + cav[2] * 0.5
-            cy = cav[1] + cav[3] * 0.5
-            return [cx - side * 0.5, cy - side * 0.5, side, side]
-        return [float(v) for v in cav]
-    return [float(v) for v in val]
+        rect = [float(v) for v in metrics["cavity"]]
+    else:
+        rect = [float(v) for v in val]
+        # Guard against normalized [0..1] rects accidentally passed by an agent
+        if len(rect) == 4 and max(rect) <= 1.5 and min(rect) >= 0.0 and rect[2] > 0.0 and rect[3] > 0.0:
+            rect = [v * 1080.0 for v in rect]
+    if square and len(rect) == 4:
+        side = min(rect[2], rect[3])
+        cx = rect[0] + rect[2] * 0.5
+        cy = rect[1] + rect[3] * 0.5
+        return [cx - side * 0.5, cy - side * 0.5, side, side]
+    return rect
 
 
 def _resolve_place(stage: Stage, scene: dict, p: dict) -> List[float]:
@@ -254,7 +258,7 @@ def _resolve_place(stage: Stage, scene: dict, p: dict) -> List[float]:
 
 def _resolve_route(stage: Stage, scene: dict) -> List[List[float]]:
     rt = scene.get("route")
-    if rt is None or rt == "auto":
+    if rt is None or rt == "auto" or len(rt) < 2:
         metrics = stage.analyze_glyph(scene["char"])
         x0, _, x1, _ = metrics["bbox"]
         y = float(metrics["top_stroke_y"])
@@ -592,14 +596,20 @@ def mode_tilt_level(v: dict) -> None:
     shift_y = float(scene.get("shift_y", 135.0))
     lower_drop = float(scene.get("lower_drop", 70.0))
     upper_lift = float(scene.get("upper_lift", 302.0))
-    rect = [float(x) for x in (scene.get("rect") or [10.0, -287.0, 1000.0, 590.0])]
     clip_w = float(scene.get("clip_w", 810.0))
     clip_x = float(scene.get("clip_x", 105.0))
     clip_h = float(scene.get("clip_h", 380.0))
     clip_base = float(scene.get("clip_base", split_y - 17.0))
+    if scene.get("rect"):
+        rect = [float(x) for x in scene["rect"]]
+    else:
+        # Adaptive rect centered vertically in the gap opened above split_y
+        # (equals [10, -287, 1000, 590] when split_y=194 for exact ping.json parity)
+        rect_y = clip_base + lower_drop - clip_h - 154.0
+        rect = [10.0, rect_y, 1000.0, 590.0]
     line = scene.get("line") or [0.19, 0.40, 0.81, 0.60]
     pivot = [float(x) for x in (scene.get("pivot") or [510.0, split_y * 0.588])]
-    photo_pivot = [float(x) for x in (scene.get("photo_pivot") or [510.0, 8.0])]
+    photo_pivot = [float(x) for x in (scene.get("photo_pivot") or [510.0, rect[1] + rect[3] * 0.5])]
     fix_start = float(scene.get("fix_start", scene["lead"] + 0.80))
     fix_end = float(scene.get("fix_end", scene["lead"] + 1.41))
 

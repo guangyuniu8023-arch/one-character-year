@@ -60,8 +60,11 @@ class _OnnxRunner:
 
         if cv2 is not None:
             try:
-                weights = np.fromfile(model_path, dtype=np.uint8)
-                net = cv2.dnn.readNetFromONNX(weights)
+                try:
+                    weights = np.fromfile(model_path, dtype=np.uint8)
+                    net = cv2.dnn.readNetFromONNX(weights)
+                except Exception:
+                    net = cv2.dnn.readNetFromONNX(str(model_path))
                 self.cv_net = net
                 self.out_names = list(net.getUnconnectedOutLayersNames())
                 self.backend = "cv2"

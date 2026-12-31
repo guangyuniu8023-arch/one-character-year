@@ -301,6 +301,47 @@ def build_album(cfg: dict, base_dir: Path, ffmpeg: Optional[str]) -> Dict[Any, d
     return album_by_id
 
 
+def _parse_int_id(val: Any) -> Any:
+    if isinstance(val, int) and not isinstance(val, bool):
+        return val
+    if isinstance(val, str):
+        s = val.strip().lstrip("#")
+        if s.isdigit():
+            return int(s)
+    return val
+
+
+def _parse_month(val: Any) -> Optional[int]:
+    if val is None or val is False:
+        return None
+    if isinstance(val, int) and not isinstance(val, bool):
+        return val if 1 <= val <= 12 else -1
+    if isinstance(val, str):
+        s = val.strip()
+        if not s or s.lower() in ("none", "null", "unknown", "na", "n/a", "-"):
+            return None
+        abbr = {
+            "jan": 1, "feb": 2, "mar": 3, "apr": 4, "may": 5, "jun": 6,
+            "jul": 7, "aug": 8, "sep": 9, "sept": 9, "oct": 10, "nov": 11, "dec": 12,
+        }
+        if s.lower()[:3] in abbr and s.isalpha():
+            return abbr[s.lower()[:3]]
+        m = re.match(r"^0*(\d{1,2})\s*月?$", s)
+        if m:
+            n = int(m.group(1))
+            return n if 1 <= n <= 12 else -1
+    return -1
+
+
+def _parse_year(val: Any, default: int = 2026) -> int:
+    if val is None or val == "":
+        return default
+    if isinstance(val, int) and not isinstance(val, bool):
+        return val
+    m = re.search(r"(\d{4})", str(val))
+    return int(m.group(1)) if m else default
+
+
 def prepare_scenes(
     cfg: dict,
     album: Dict[int, dict],
@@ -313,7 +354,7 @@ def prepare_scenes(
     """Validate and normalize cover + scenes matching upstream render.js timing rules."""
     compare = stage_mode == "compare"
     structure = compare or (stage_mode == "structure")
-    year = int(cfg.get("year") or 2026)
+    year = _parse_year(cfg.get("year"), 2026)
 
     raw_scenes = cfg.get("scenes")
     if not isinstance(raw_scenes, list) or not raw_scenes:
@@ -413,6 +454,21 @@ def prepare_scenes(
         _log(f"chapter t={total / fps:5.2f}s  char={sc.get('char') or year}  dur={sc['duration']:.2f}s  mode={sc.get('mode') or 'cover'}")
         total += sc["frames"]
 
+        # Auto-enable offline cutout for cutout-driven modes if the agent omitted `cut: true`
+        mode_cur = sc.get("mode")
+        if mode_cur == "actor":
+            for sh in shots:
+                if not sh.get("cut"):
+                    sh["cut"] = True
+        elif mode_cur == "path":
+            if sc.get("runner"):
+                if not sc["runner"].get("cut"):
+                    sc["runner"]["cut"] = True
+            else:
+                for sh in shots:
+                    if not sh.get("cut"):
+                        sh["cut"] = True
+
         # Attach images, months, and cutouts for all assets in this scene
         assets: List[dict] = list(shots)
         if sc.get("runner"):
@@ -423,7 +479,8 @@ def prepare_scenes(
                 assets.append(sh["backdrop"])
 
         for p in assets:
-            pid = p.get("id")
+            pid = _parse_int_id(p.get("id"))
+            p["id"] = pid
             if pid not in album:
                 raise RenderError("MISSING_PHOTO", f"Missing photo #{pid} referenced in scene {sc.get('char') or 'cover'}.")
             row = album[pid]
@@ -431,10 +488,11 @@ def prepare_scenes(
                 p["month"] = None
             elif "month" not in p:
                 p["month"] = row["month"]
-            if p.get("month") is not None:
-                m_val = p["month"]
-                if not isinstance(m_val, int) or m_val < 1 or m_val > 12:
-                    raise RenderError("INVALID_MONTH", f"Bad month {m_val!r} on photo #{pid} (must be integer 1..12 or null).")
+            else:
+                parsed_m = _parse_month(p.get("month"))
+                if parsed_m == -1:
+                    raise RenderError("INVALID_MONTH", f"Bad month {p.get('month')!r} on photo #{pid} (must be 1..12 or null).")
+                p["month"] = parsed_m
             p["img"] = row["img"]
 
             cut_spec = p.get("cut")
@@ -772,7 +830,7 @@ def run_pipeline(cfg: dict, base_dir: Path, out_dir: Path, cli_stage: Optional[s
                 "panels": n_panels,
             },
             "composition": {
-                "year": int(cfg.get("year") or 2026),
+                "year": _parse_year(cfg.get("year"), 2026),
                 "duration": round(total_frames / float(fps), 3),
                 "scenes": [
                     {"char": s.get("char") or "COVER", "mode": s.get("mode") or "cover", "duration": round(s["duration"], 2)}
@@ -826,7 +884,7 @@ def run_pipeline(cfg: dict, base_dir: Path, out_dir: Path, cli_stage: Optional[s
             "panels": n_panels,
         },
         "composition": {
-            "year": int(cfg.get("year") or 2026),
+            "year": _parse_year(cfg.get("year"), 2026),
             "audio": audio_mode,
             "scenes": [
                 {
